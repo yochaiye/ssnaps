@@ -1,0 +1,36 @@
+annealing_scheduler_config:
+  name: 'edm'
+  num_steps: 200
+  sigma_max: 100
+  sigma_min: 0.1
+  rho: 10
+  # timestep: 'poly-7'
+
+diffusion_scheduler_config:
+  name: 'edm'
+  num_steps: 5
+  sigma_min: 0.01
+  # timestep: 'poly-7'
+
+# sample from the posterior p(x_0 | x_t, y) with lagevin dynamic
+posterior_sampler: langevin
+
+langevin:
+  mcmc_sampler_config:  
+    num_steps: 100
+    lr: 1e-4
+    tau: 0.01
+    lr_min_ratio: 0.01
+    mc_algo: langevin
+    prior_solver: gaussian
+
+# sample from the posterior p(x_0 | x_t, y) with hamiltonian monte carlo
+hmc:
+  mcmc_sampler_config:  
+    num_steps: 82
+    lr: 4.04e-5
+    tau: 0.01
+    lr_min_ratio: 0.011
+    momentum: 0.10
+    mc_algo: hmc
+    prior_solver: gaussian

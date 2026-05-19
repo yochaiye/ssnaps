@@ -1,0 +1,71 @@
+# @package _global_
+defaults:
+  - /model/diffusion_backbone: ncsnpp
+  - /data: noise
+  - /diffusion: sde
+  - /diffusion/inference: unconditional
+  - /callbacks: default
+  - /optimizer: adamw
+  - /trainer: train
+  - _self_
+
+callbacks:
+  pesq_checkpoint_step:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    monitor: pesq_est
+    mode: max
+    save_top_k: 1
+    filename: "{pesq_est:.2f}-{step}"
+  pesq_checkpoint_epoch:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    monitor: pesq_est_epoch
+    mode: max
+    save_top_k: 1
+    filename: "{pesq_est_epoch:.2f}-{epoch}"
+  sisdr_checkpoint_step:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    monitor: sisdr_est
+    mode: max
+    save_top_k: 1
+    filename: "{sisdr_est:.2f}-{step}"
+  sisdr_checkpoint_epoch:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    monitor: sisdr_est_epoch
+    mode: max
+    save_top_k: 1
+    filename: "{sisdr_est_epoch:.2f}-{epoch}"
+
+model:
+  diffusion_backbone:
+    kwargs:
+      num_res_blocks: 2
+      # nf: 160
+      ch_mult: [1, 2, 4, 8]
+
+data:
+  dnsmos:
+  wham:
+  train_batch_size: 16
+  num_val_audio: 4
+  num_workers: 6
+  audio_len: 64000
+  sample_rate: 16000
+
+
+diffusion:
+  sde_hp:
+    sigma_data: ${data.audioset.audio_std}
+  inference:
+    sampling_params:
+      sde_hp:
+        sigma_min: 1e-5
+        sigma_max: 2
+        sigma_data: ${diffusion.sde_hp.sigma_data} #default for maestro
+      Schurn: 40
+
+ema:
+  ema_rate: 0.9999 

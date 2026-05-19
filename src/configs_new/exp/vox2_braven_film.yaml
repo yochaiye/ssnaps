@@ -1,0 +1,61 @@
+# @package _global_
+defaults:
+  - /model/diffusion_backbone: ncsnpp_av
+  - /data: speech
+  - /diffusion: sde
+  - /diffusion/inference: unconditional
+  - /callbacks: default
+  - /optimizer: adamw
+  - /trainer: train
+  - _self_
+
+callbacks:
+  pesq_checkpoint:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    monitor: pesq_est
+    mode: max
+    save_top_k: 1
+    filename: "{pesq_est:.2f}-{global_step}"
+  sisdr_checkpoint:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    monitor: sisdr_est
+    mode: max
+    save_top_k: 1
+    filename: "{sisdr_est:.2f}-{global_step}"
+#   rich_progress_bar:
+
+model:
+  diffusion_backbone:
+    kwargs:
+        num_res_blocks: 1
+        ch_mult: [1, 2, 2, 2]
+        film_resolutions: [64, 32]
+
+  video_encoder: braven
+  vid_feat_dim: 1024
+  cfg_drop_prob: 0.2  # video dropout probablity during training for classifier-free guidance
+
+
+data:
+  lrs3: 
+  train_batch_size: 4
+  num_val_audio: 4
+  num_workers: 6
+  audio_len: 64000
+  sample_rate: 16000
+  norm_audio: true
+
+diffusion:
+  sde_hp:
+    sigma_data: ${data.voxceleb2.audio_std}
+  inference:
+    sampling_params:
+      sde_hp:
+        sigma_data: ${diffusion.sde_hp.sigma_data} 
+        # sigma_min: 1e-5
+        # sigma_max: 3
+
+ema:
+  ema_rate: 0.9999 

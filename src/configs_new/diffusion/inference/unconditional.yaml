@@ -1,0 +1,18 @@
+mode: "unconditional"
+same_as_training: False #if true, the sampling parameters will be the same as the ones used for training (sigma_data, sigma_min, sigma_max and rho)
+sampling_params:
+  sde_hp:
+    sigma_data: 0.091 #default for maestro
+    sigma_min: 5e-4
+    sigma_max: 1
+    rho: 10
+  Schurn: 30
+  Snoise: 1
+  Stmin: 0
+  Stmax: 10
+  order: 2 #order of the sampler (1 or 2)
+  T: 201 #number of discretizatio steprs\
+  schedule: edm
+
+num_samples: 4
+audio_len: 64000

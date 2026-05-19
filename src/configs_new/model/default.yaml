@@ -1,0 +1,7 @@
+defaults:
+  - _self_
+  - diffusion_backbone: ncsnpp
+
+video_encoder: avhubert
+vid_feat_dim: 1024
+cfg_drop_prob: 0.2  # video dropout probablity during training for classifier-free guidance

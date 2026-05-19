@@ -1,0 +1,51 @@
+# @package _global_
+defaults:
+  - /model/diffusion_backbone: ncsnpp
+  - /data: noise
+  - /diffusion: sde
+  - /diffusion/inference: unconditional
+  - /callbacks: default
+  - /optimizer: adamw
+  - /trainer: train
+  - _self_
+
+callbacks:
+  pesq_checkpoint:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    monitor: pesq_est
+    mode: max
+    save_top_k: 1
+    filename: "{pesq_est:.2f}-{epoch}"
+  sisdr_checkpoint:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    monitor: sisdr_est
+    mode: max
+    save_top_k: 1
+    filename: "{sisdr_est:.2f}-{epoch}"
+
+model:
+  diffusion_backbone:
+    kwargs:
+      num_res_blocks: 2
+
+diffusion:
+  sde_hp:
+    sigma_data: 0.091
+  inference:
+    sampling_params:
+      sde_hp:
+        sigma_data: ${diffusion.sde_hp.sigma_data} #default for maestro
+
+data:
+  train_batch_size: 4
+  num_val_audio: 4
+  num_workers: 6
+  audio_len: 63840
+  sample_rate: 16000
+  wham:
+  audioset:
+
+ema:
+  ema_rate: 0.9999 

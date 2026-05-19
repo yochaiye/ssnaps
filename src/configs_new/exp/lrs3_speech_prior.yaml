@@ -1,0 +1,11 @@
+data:
+  train_batch_size: 4
+  num_val_audio: 4
+  num_workers: 6
+  audio_len: 64000  # 65536  # 63840 # 64000
+  norm_audio: true
+  sample_rate: 16000
+
+ema:
+  ema_rate: 0.9999  #unused
+  ema_rampup: 10000  #linear rampup to ema_rate   #help='EMA half-life' 

@@ -1,0 +1,5 @@
+data:
+  num_workers: 6
+  audio_len: 64000  # 65536  # 63840 # 64000
+  norm_audio: true
+  sample_rate: 16000

@@ -1,0 +1,4 @@
+name: adamw
+lr: 1e-4 # 1e-3 0.0002
+warmup_epochs: 0
+# weight_decay: 0.03

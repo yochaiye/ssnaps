@@ -1,0 +1,30 @@
+# @package _global_
+defaults:
+  - /model/diffusion_backbone: ncsnpp
+  - /data: noise
+  - /diffusion: sde
+  - /diffusion/inference: unconditional
+  - /callbacks: default
+  - /optimizer: adamw
+  - /trainer: train
+  - _self_
+
+diffusion:
+  sde_hp:
+    sigma_data: 0.019
+  inference:
+    sampling_params:
+      sde_hp:
+        sigma_data: ${diffusion.sde_hp.sigma_data} #default for maestro
+
+data:
+  dnsmos:
+  audioset:
+  train_batch_size: 16
+  num_val_audio: 4
+  num_workers: 6
+  audio_len: 64000
+  sample_rate: 16000
+
+ema:
+  ema_rate: 0.9999 

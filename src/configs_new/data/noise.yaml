@@ -1,0 +1,21 @@
+dnsmos:
+  _target_: src.data.dnsmos.DNSMOSDataset
+  audios_dir: /dsi/gannot-lab2/datasets2/dnsmos_noise/
+  audio_len: 64000
+  audio_std: 0.091
+  norm_audio: true
+  add_white_noise: false
+
+wham:
+  _target_: src.data.wham.WHAMDataset
+  audios_dir: /dsi/gannot-lab2/datasets2/wham_noise/
+  audio_len: 64000
+  audio_std: 0.019
+  norm_audio: true
+
+audioset:
+  _target_: src.data.audioset.AudioSetDataset
+  audios_dir: /dsi/gannot-lab1/datasets/AudioSet_noise/train/
+  audio_len: 64000
+  audio_std: 0.139
+  norm_audio: true

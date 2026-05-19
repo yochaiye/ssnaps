@@ -1,0 +1,41 @@
+lrs3:
+  _target_: src.data.lrs3.LRS3Dataset
+  _partial_: true
+  videos_dir: /private/gannot-lab/gannot-lab2/datasets2/LRS3/videos/
+  audios_dir: /private/gannot-lab/gannot-lab2/datasets2/LRS3/audios/
+  mouthcrops_dir: /private/gannot-lab/gannot-lab2/datasets2/LRS3/mouth_crops/
+  audio_len: ${data.audio_len}
+  audio_std: 0.12
+  norm_audio: ${data.norm_audio}
+
+voxceleb2:
+  _target_: src.data.voxceleb2.VoxCeleb2Dataset
+  _partial_: true
+  videos_dir: /private/gannot-lab/gannot-lab2/datasets2/VoxCeleb2/dev/mp4/
+  audios_dir: /private/gannot-lab/gannot-lab2/datasets2/VoxCeleb2/dev/audios/
+  mouthcrops_dir: /private/gannot-lab/gannot-lab2/datasets2/VoxCeleb2/dev/mouth_crops/
+  audio_len: ${data.audio_len}
+  audio_std: 0.12
+  norm_audio: ${data.norm_audio}
+
+val_dataset:
+  _target_: src.data.lrs3.LRS3TestDataset
+  _partial_: true
+  videos_dir: /private/gannot-lab/gannot-lab2/datasets2/LRS3/videos/
+  audios_dir: /private/gannot-lab/gannot-lab2/datasets2/LRS3/audios/
+  mouthcrops_dir: /private/gannot-lab/gannot-lab2/datasets2/LRS3/mouth_crops/
+  audio_len: ${data.audio_len}
+  audio_std: 0.12
+  norm_audio: ${data.norm_audio}
+  num_files: ${data.num_val_audio}
+
+test_dataset:
+  _target_: src.data.lrs3.LRS3TestDataset
+  _partial_: true
+  videos_dir: /private/gannot-lab/gannot-lab2/datasets2/LRS3/videos/
+  audios_dir: /private/gannot-lab/gannot-lab2/datasets2/LRS3/audios/
+  mouthcrops_dir: /private/gannot-lab/gannot-lab2/datasets2/LRS3/mouth_crops/
+  audio_len: ${data.audio_len}
+  audio_std: 0.12
+  norm_audio: ${data.norm_audio}
+  num_files: 
