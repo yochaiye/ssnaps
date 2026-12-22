@@ -4,7 +4,7 @@ import os
 from data.speech_datamodule import AVDataModule
 from models.visual_encoders.avhubert import AVHubertFinetuned
 from models.visual_encoders.braven import BRAVEn
-os.environ['CUDA_VISIBLE_DEVICES'] = '0'
+# os.environ['CUDA_VISIBLE_DEVICES'] = '0'
 import warnings
 warnings.filterwarnings("ignore")
 
@@ -42,7 +42,7 @@ log = utils.get_pylogger(__name__)
 
 
 # @hydra.main(version_base="1.3", config_path="configs", config_name="train")
-@hydra.main(config_path="configs_new", config_name="conf")
+@hydra.main(config_path="configs", config_name="conf")
 def train(cfg: DictConfig) -> Tuple[dict, dict]:
 
     OmegaConf.set_struct(cfg, False)  # Allow writing keys

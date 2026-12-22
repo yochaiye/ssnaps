@@ -29,7 +29,8 @@ pyrootutils.setup_root(__file__, indicator=".project-root", pythonpath=True)
 # ------------------------------------------------------------------------------------ #
 
 # grid_search_dir = "grid_search_enhance/daps_freq_new_noise_model_dcase/speech_prior_vox2_braven__noise_prior_dnsmos_daps"
-grid_search_dir = "grid_search_sep_enhance/3spk/daps_freq_offscreen/speech_prior_vox2_braven__noise_prior_dnsmos_daps"
+grid_search_dir = "grid_search_sep_enhance/2spk/audio_only/speech_prior_vox2_braven__noise_prior_dnsmos_daps"
+# grid_search_dir = "grid_search_sep_enhance/3spk/daps_freq_offscreen/speech_prior_vox2_braven__noise_prior_dnsmos_daps"
 # grid_search_dir = "/home/dsi/yochai_yemini/PhD/Year6/av_dps_separation/grid_search_sep_enhance/2spk/daps_freq_new_noise_model/speech_prior_vox2_braven__noise_prior_dnsmos_daps"
 # grid_search_dir = "grid_search_sep_enhance/dps/speech_prior_vox2_braven__noise_prior_wham_res_block=2"
 grid_search_per_mixture = glob(os.path.join(grid_search_dir, "*.csv"))

@@ -1,12 +1,7 @@
-import os
-import time
-from matplotlib import pyplot as plt
-import torchaudio
 import tqdm
 import torch
 import numpy as np
 import torch.nn as nn
-from .cores.trajectory import Trajectory
 from .cores.scheduler import get_diffusion_scheduler
 from src.sde.edm import EDM
 from ...unconditional import EulerHeunSampler
@@ -45,7 +40,7 @@ class DAPS(nn.Module):
         self.noise_cfg = noise_diffusion_scheduler_config
         self.mcmc_sampler = MCMCSampler(**mcmc_sampler_config)
 
-    def sample(self, speech_model, noise_model, x_start, operator, measurement, vis_feat=None, cfg_weight=1, loss_domain="time", clean_sources=None, verbose=False, **kwargs):
+    def sample(self, speech_model, noise_model, x_start, operator, measurement, vis_feat=None, cfg_weight=1, loss_domain="time", verbose=False, **kwargs):
         """
         Performs sampling using the DAPS method.
 
@@ -68,12 +63,9 @@ class DAPS(nn.Module):
         xt = {'speech': x_start[:, :-1], 'noise': x_start[:, -1:]}
         num_speakers = xt['speech'].size(1)
         T = xt['speech'].size(-1)
-        # prior_loss_agg = []
-        prior_loss_agg = {k: [] for k in xt}
-        fitting_loss_agg = []
         for step in pbar:
             sigma = self.annealing_scheduler.sigma_steps[step]
-            # print(f"sigma: {sigma}")
+            
             # 1. reverse diffusion
             with torch.no_grad():
                 # In reality the speech and noise constituents use the same SDE, but here we define two because
@@ -87,12 +79,6 @@ class DAPS(nn.Module):
                 x0hat = {}
                 for k in xt.keys():
                     xt[k] = xt[k].contiguous().view(-1, T)
-                    # est_sigma = estimate_noise_level(xt[k])
-                    # print(f"Current sigma: {sigma.item():.6f} ")
-                    # if k == 'speech':
-                    #     print(f"Estimated sigma for {k}1, {k}2: {est_sigma[0].item():.6f}, {est_sigma[1].item():.6f}")
-                    # if k == 'noise':
-                    #     print(f"Estimated sigma for {k}: {est_sigma.item():.6f}")
                     if k == 'speech':
                         x0hat[k] = uncond_speech_sampler.predict_unconditional(vis_feat, xt[k].shape, xt[k].device, cfg_weight, xt[k])
                         xt[k] = xt[k].view(-1, num_speakers, T)
@@ -102,47 +88,8 @@ class DAPS(nn.Module):
                         xt[k] = xt[k].view(-1, 1, T)
                         x0hat[k] = x0hat[k].view(-1, 1, T)
 
-            # xt = xt.view(-1, num_speakers, T)
-            # x0hat = x0hat.view(-1, num_speakers, T)
-
             # 2. MCMC update
-            if step == self.annealing_scheduler.num_steps - 2:
-                specs = False
-            else:
-                specs = False
-            x0y, prior_loss, fitting_loss = self.mcmc_sampler.sample(xt, speech_model, noise_model, x0hat, operator, measurement, sigma, step / self.annealing_scheduler.num_steps, loss_domain, clean_sources, verbose=specs)
-            # for k in prior_loss.keys():
-            #     prior_loss_agg[k].extend(prior_loss[k])
-            # prior_loss_agg.extend(prior_loss)
-            # fitting_loss_agg.extend(fitting_loss)
-            # outdir_root = "debug_outputs_daps"
-            # os.makedirs(outdir_root, exist_ok=True)
-            # if not os.path.exists(os.path.join(outdir_root, f"mix.wav")):
-            #     torchaudio.save(os.path.join(outdir_root, f"mix.wav"), measurement[0].cpu(), 16000)
-            # outdir = os.path.join(outdir_root, f'sigma_{sigma.item():.5f}')
-            # os.makedirs(outdir, exist_ok=True)
-            # for k in x0hat.keys():
-            #     for i in range(x0hat[k].size(1)):
-            #         x0hat_save = x0hat[k][:, i:i+1] / 1.1 / x0hat[k][:, i:i+1].abs().max()
-            #         X = speech_model.ema_model.stft(x0hat_save)
-            #         X = torch.log(X.abs() + 1e-5).squeeze().cpu()
-            #         plt.figure()
-            #         plt.imshow(X, origin='lower')
-            #         plt.savefig(os.path.join(outdir, f"{k}0hat_{i+1}.png"))
-            #         x0hat_save = x0hat_save[0].cpu()
-            #         torchaudio.save(os.path.join(outdir, f"{k}0hat_{i+1}.wav"), x0hat_save, 16000)
-            #     plt.close('all')
-
-            #     for i in range(x0hat[k].size(1)):
-            #         x0y_save = x0y[k][:, i:i+1] / 1.1 / x0y[k][:, i:i+1].abs().max()
-            #         X = speech_model.ema_model.stft(x0y_save)
-            #         X = torch.log(X.abs() + 1e-5).squeeze().cpu()
-            #         plt.figure()
-            #         plt.imshow(X, origin='lower')
-            #         plt.savefig(os.path.join(outdir, f"{k}0y_{i+1}.png"))
-            #         x0y_save = x0y_save[0].cpu()
-            #         torchaudio.save(os.path.join(outdir, f"{k}0y_{i+1}.wav"), x0y_save, 16000)
-            #     plt.close('all')
+            x0y = self.mcmc_sampler.sample(xt, speech_model, noise_model, x0hat, operator, measurement, sigma, step / self.annealing_scheduler.num_steps, loss_domain)
 
             # 3. forward diffusion
             if step != self.annealing_scheduler.num_steps - 1:
@@ -150,10 +97,6 @@ class DAPS(nn.Module):
                     xt[k] = x0y[k] + torch.randn_like(x0y[k]) * self.annealing_scheduler.sigma_steps[step + 1]
             else:
                 xt = x0y
-
-        # plot_losses(prior_loss_agg, 'prior_loss')
-        # plot_losses(prior_loss_agg['speech'][-101*50:], 'prior_loss')
-        # plot_losses(fitting_loss_agg[-101*50:], 'fitting_loss')
         
         xt = torch.cat([xt['speech'], xt['noise']], dim=1)
         return xt
@@ -212,14 +155,6 @@ def plot_losses(seq, plot_name):
         plt.plot(t[start:end], seq[start:end],
                 color=plt.cm.tab20(i % 20),   # cycles 20 colours
                 linewidth=1)
-        # plt.savefig(plot_name)
-
-    # # ---- 2. Overlay decimated samples: seq[0::301] ----
-    # t_dec = t[0::block]
-    # seq_dec = seq[0::block]
-
-    # plt.plot(t_dec, seq_dec, 'k--', linewidth=2, label='Decimated sequence')  # black dashed line
-    # plt.scatter(t_dec, seq_dec, color='black')
 
     # plt.legend()
     plt.xlabel("Sample index")

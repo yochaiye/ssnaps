@@ -4,7 +4,6 @@ import os
 import warnings
 warnings.filterwarnings("ignore")
 
-from torch.utils.data import ConcatDataset
 import hydra
 import pyrootutils
 from lightning import LightningDataModule, LightningModule, Trainer, seed_everything
@@ -39,19 +38,14 @@ log = utils.get_pylogger(__name__)
 
 
 # @hydra.main(version_base="1.3", config_path="configs", config_name="train")
-@hydra.main(config_path="configs_new", config_name="conf")
+@hydra.main(config_path="configs", config_name="conf")
 def train(cfg: DictConfig) -> Tuple[dict, dict]:
 
     OmegaConf.set_struct(cfg, False)  # Allow writing keys
     seed_everything(cfg.seed, workers=True)
 
     log.info(f"Instantiating datamodule")
-    dnsmos_trainset = hydra.utils.instantiate(cfg.data.dnsmos)
-    wham_trainset = hydra.utils.instantiate(cfg.data.wham)
-    audioset_trainset = hydra.utils.instantiate(cfg.data.audioset)
-    trainset = [dnsmos_trainset, wham_trainset, audioset_trainset]
-    trainset = [d for d in trainset if d is not None]
-    trainset = ConcatDataset(trainset)
+    trainset = hydra.utils.instantiate(cfg.data.dnsmos)
     datamodule = NoiseDataModule(trainset, **cfg.data)
     
     log.info(f"Instantiating model")

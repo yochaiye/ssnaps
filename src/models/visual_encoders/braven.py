@@ -5,7 +5,7 @@ from .espnet.nets.pytorch_backend.e2e_asr_transformer import E2E
 import src.data.utils as avhubert_utils
 
 
-def BRAVEn():
+def BRAVEn(pretrained_model_path = "/home/dsi/yochai_yemini/PhD/Year6/raven/ckpts/vsr_prelrs3vox2avs_large_ftlrs3vox2avs_selftrain_braven.pth"):
     args = {"a_upsample_ratio":  1,
             "adim":  1024,
             "aheads":  16,
@@ -43,7 +43,6 @@ def BRAVEn():
     odim = 1049
     model = E2E(odim, backbone_args)
     print("Load pretrained model weights")
-    pretrained_model_path = "/home/dsi/yochai_yemini/PhD/Year6/raven/ckpts/vsr_prelrs3vox2avs_large_ftlrs3vox2avs_selftrain_braven.pth"
     ckpt = torch.load(pretrained_model_path, map_location=lambda storage, loc: storage)
     model.load_state_dict(ckpt)
 

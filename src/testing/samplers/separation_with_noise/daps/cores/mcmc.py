@@ -48,41 +48,17 @@ class MCMCSampler(nn.Module):
             data_fitting_grad, data_fitting_loss = operator.gradient(x, measurement, return_loss=True)
         elif loss_domain == "freq":
             data_fitting_grad, data_fitting_loss = operator.gradient(x, measurement, model.ema_model.stft, return_loss=True)
-            # N = x["speech"].size(-1)
-            # for k in data_fitting_grad.keys():
-            #     normguide = torch.linalg.norm(data_fitting_grad[k]) / N**0.5
-            #     data_fitting_grad[k] = data_fitting_grad[k] / (normguide*sigma+1e-6)
-        else:   # loss_domain == "freq_full"
-            posterior = {}
-            x_tmp = {k: x[k].clone().detach().requires_grad_(True) for k in x.keys()}
-            sources = torch.cat([x_tmp[k] for k in x.keys()], dim=1)
-            rec_meas = sources.sum(dim=1, keepdim=True)
-            recon_loss = self.compute_rec_loss(rec_meas, measurement, model).sum()
-            recon_loss = -recon_loss / self.tau ** 2
-            for i, k in enumerate(x.keys()):
-                prior_loss = self.compute_rec_loss(x0hat[k], x_tmp[k], model).sum()
-                prior_loss = -prior_loss / sigma ** 2
-                posterior[k] = torch.autograd.grad(prior_loss + recon_loss, x_tmp[k], retain_graph=i==0)[0]
-            return posterior, recon_loss
         
         posterior = {}
         for k in x.keys():
             data_term = -data_fitting_grad[k] / self.tau ** 2
-            prior_grad = self.get_prior_grad(x[k], x0hat[k], model, loss_domain)
+            prior_grad = self.get_prior_grad(x[k], x0hat[k])
             prior_term = -prior_grad / sigma ** 2
             posterior[k] = prior_term + data_term
         return posterior, data_fitting_loss
-        # xt_term = (xt - x) / sigma ** 2
-        # prior_term = self.get_prior_score(x, x0hat, xt, model, sigma)
-        # return data_term + xt_term + prior_term, data_fitting_loss
 
-    def get_prior_grad(self, x, x0hat, model, loss_domain):
-        # if loss_domain == "time":
+    def get_prior_grad(self, x, x0hat):
         prior_grad = x - x0hat
-        # else:
-        #     x_tmp = x.clone().detach().requires_grad_(True)
-        #     prior_loss = self.compute_rec_loss(x0hat, x_tmp, model).sum()
-        #     prior_grad = torch.autograd.grad(prior_loss, x_tmp)[0]
         return prior_grad
 
     def get_prior_score(self, x, x0hat, xt, model, sigma):
@@ -160,26 +136,7 @@ class MCMCSampler(nn.Module):
             x = torch.where(accept, x_new, x)
         return x.detach()
 
-    def compute_rec_loss(self, y, den_rec, model, loss_domain="freq", compression_factor=0.667):
-        if loss_domain == "time":
-            if len(y.shape) == 3:
-                dim = (1,2)
-            elif len(y.shape) == 2:
-                dim = 1
-            loss = torch.linalg.norm(y-den_rec, dim=dim, ord=2)
-        elif loss_domain == "freq":
-            y_spec = model.ema_model.stft(y)
-            x_spec = model.ema_model.stft(den_rec)
-            assert compression_factor is not None and compression_factor > 0. and compression_factor <= 1., f"Compression factor weird: {compression_factor}"
-            y_spec_comp =  (y_spec.abs()+1e-8)**compression_factor * torch.exp(1j*y_spec.angle())
-            x_spec_comp= (x_spec.abs()+1e-8)**compression_factor * torch.exp(1j*x_spec.angle())
-            loss_sum = torch.sum((y_spec_comp - x_spec_comp).abs()**2, dim=-2)  # sum on freq axis
-            loss = torch.mean(loss_sum, dim=-1) # average over time axis
-        else:
-            raise ValueError("Unimplemented reconstruction loss function")
-        return loss
-
-    def sample(self, xt, speech_model, noise_model, x0hat, operator, measurement, sigma, ratio, loss_domain, clean_sources=None, record=False, verbose=False):
+    def sample(self, xt, speech_model, noise_model, x0hat, operator, measurement, sigma, ratio, loss_domain, record=False, verbose=False):
         """
         Main method for performing MCMC sampling.
 
@@ -207,73 +164,17 @@ class MCMCSampler(nn.Module):
 
         x = {k: x0hat[k].clone().detach() for k in x0hat.keys()}
         pbar = tqdm.trange(self.num_steps) if verbose else range(self.num_steps)
-        from torchmetrics.functional.audio import scale_invariant_signal_distortion_ratio
-        prior_loss_agg = 0
-        fitting_loss_agg = 0
-        # prior_loss_agg = {k: [((x[k]-clean_sources[k])**2).sum().item()] for k in x.keys()}
-        # prior_loss_agg = [scale_invariant_signal_distortion_ratio(x['speech'], clean_sources['speech']).mean().item()]
-        # fitting_loss_agg = [((measurement - x['speech'] - x['noise'])**2).sum().item()]
 
-        for j, _ in enumerate(pbar):
-            if verbose:
-                import os
-                import torchaudio
-                outdir = os.path.join("mcmc_debug_outputs",f'step_{j+1:03d}')
-                os.makedirs(outdir, exist_ok=True)
-                import matplotlib.pyplot as plt
-                prior_error_speech = x['speech'] - x0hat['speech']
-                prior_error_noise = x['noise'] - x0hat['noise']
-                fitting_error = measurement - x['speech'].sum(dim=1, keepdim=True) - x['noise']
-                for i in range(x['speech'].size(1)):
-                    x_save = x['speech'][:, i:i+1] / 1.1 / x['speech'][:, i:i+1].abs().max()
-                    X = speech_model.ema_model.stft(x_save)
-                    X = torch.log(X.abs() + 1e-5).squeeze().cpu()
-                    plt.figure()
-                    plt.imshow(X, origin='lower')
-                    plt.colorbar()
-                    plt.savefig(os.path.join(outdir, f"x_{i+1}.png"))
-                    x_save = x_save[0].cpu()
-                    torchaudio.save(os.path.join(outdir, f"x_{i+1}.wav"), x_save, 16000)
-
-                    X = speech_model.ema_model.stft(prior_error_speech[:, i:i+1])
-                    X = torch.log(X.abs() + 1e-5).squeeze().cpu()
-                    plt.figure()
-                    plt.imshow(X, origin='lower')
-                    plt.colorbar()
-                    plt.savefig(os.path.join(outdir, f"prior_error_speech{i+1}.png"))
-
-                X = speech_model.ema_model.stft(fitting_error)
-                X = torch.log(X.abs() + 1e-5).squeeze().cpu()
-                plt.figure()
-                plt.imshow(X, origin='lower')
-                plt.colorbar()
-                plt.savefig(os.path.join(outdir, f"fitting_error.png"))
-
-                X = speech_model.ema_model.stft(prior_error_noise)
-                X = torch.log(X.abs() + 1e-5).squeeze().cpu()
-                plt.figure()
-                plt.imshow(X, origin='lower')
-                plt.colorbar()
-                plt.savefig(os.path.join(outdir, f"prior_error_noise.png"))
-                plt.close('all')
-
+        for _ in pbar:
             cur_score, fitting_loss = self.score_fn(x, x0hat, speech_model, xt, operator, measurement, sigma, loss_domain)
             epsilon = {k: torch.randn_like(x[k]) for k in x.keys()}
 
             x = self.mc_update(x, cur_score, lr, epsilon)
-            # for k in x.keys():
-            #     prior_loss_agg[k].append(((x[k]-clean_sources[k])**2).sum().item())
-            # prior_loss_agg.append(scale_invariant_signal_distortion_ratio(x['speech'], clean_sources['speech']).mean().item())
-            # fitting_loss_agg.append(((measurement - x['speech'] - x['noise'])**2).sum().item())
-
-            # # early stopping with NaN
-            # if torch.isnan(x).any():
-            #     return torch.zeros_like(x) 
 
             # record
             if record:
                 self._record(x, epsilon, fitting_loss.sqrt())
-        return {k: x[k].detach() for k in x.keys()}, prior_loss_agg, fitting_loss_agg
+        return {k: x[k].detach() for k in x.keys()}
 
     def _record(self, x, epsilon, loss):
         """

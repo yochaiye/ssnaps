@@ -182,26 +182,6 @@ class Diffusion(LightningModule):
     def on_save_checkpoint(self, checkpoint):
         checkpoint['ema'] = self.ema
 
-    # def on_before_optimizer_step(self, optimizer):
-    #     # Compute the 2-norm for each layer
-    #     # If using mixed precision, the gradients are already unscaled here
-    #     norms = grad_norm(self.net, norm_type=2)
-    #     self.log_dict(norms, on_step=True)
-    
-    # def on_test_start(self) -> None:
-    #     self.trainer.test_dataloaders.seed(1)
-
-    #     dir_name = join(self.params.log_dir, self.params.run_name)
-    #     if not os.path.exists(dir_name):
-    #         os.makedirs(dir_name)
-
-    #     with open(join(self.params.log_dir, self.params.run_name, '_metrics.csv'), 'w') as f:
-    #         # create the csv writer
-    #         writer = csv.writer(f)
-    #         row = ["file_name", "pesq", "estoi", "si_sdr"]
-    #         # write a row to the csv file
-    #         writer.writerow(row)
-
     def test_step(self, batch, batch_idx):
         mixture = batch["audio"].sum(dim=1, keepdim=True)
         vis_feat = self.get_visual_embeddings(batch["video"])
@@ -209,62 +189,5 @@ class Diffusion(LightningModule):
         cfg_weight = 0
         est = self.sampler.separate(vis_feat, mixture, num_speakers, cfg_weight, self.device)
         metrics = 0
-        # files, metrics = evaluate_model(self, batch, first_only=False, with_metrics=True)
-
-        # for file, metric in zip(files, metrics):
-        #     x_hat = file["x_hat"]
-        #     clean_path = file["clean_path"]
-        #     target_file_name = "/".join(clean_path.split("/")[-3:])
-        #     target_path = join(self.params.log_dir, self.params.run_name, target_file_name.replace("_target.wav", "_enhanced.wav"))
-
-        #     dir_name = os.path.dirname(target_path)
-        #     if not os.path.exists(dir_name):
-        #         os.makedirs(dir_name)
-        #     write(target_path, x_hat, self.params.sr)
-            
-        #     with open(join(self.params.log_dir, self.params.run_name, '_metrics.csv'), 'a') as f:
-        #         # create the csv writer
-        #         writer = csv.writer(f)
-        #         row = [target_file_name[:-4], metric["pesq"], metric["estoi"], metric["si_sdr"]]
-
-        #         # write a row to the csv file
-        #         writer.writerow(row)
 
         return metrics
-    
-    # def on_test_end(self) -> None:
-    #     # read csv with metrics per file
-    #     with open(join(self.params.log_dir, self.params.run_name, '_metrics.csv'), "r") as f:
-    #         reader = csv.reader(f)
-    #         header = next(reader)
-    #         data = [row for row in reader]
-
-    #     # calc average metrics
-    #     pesq = np.array([float(row[1]) for row in data]).mean()
-    #     estoi = np.array([float(row[2]) for row in data]).mean()
-    #     si_sdr = np.array([float(row[3]) for row in data]).mean()
-
-    #     # write to csv
-    #     with open(join(self.params.log_dir, self.params.run_name, 'avg_metrics.csv'), "w") as f:
-    #         writer = csv.writer(f)
-    #         writer.writerow(["pesq", "estoi", "si_sdr"])
-    #         writer.writerow([pesq, estoi, si_sdr])
-
-    # def to(self, *args, **kwargs):
-    #     """Override PyTorch .to() to also transfer the EMA of the model weights"""
-    #     self.ema.to(*args, **kwargs)
-    #     return super().to(*args, **kwargs)
-
-    # def _log_spec(self, x, idx):
-    #     spec = torch.log(self.stft(x).abs() + 1e-5)
-    #     # Normalize for visualization (optional, ensures values are in [0, 1])
-    #     spec = (spec - spec.min()) / (spec.max() - spec.min())
-    #     spec = spec[0].cpu().numpy()
-    #     fig = plt.figure()
-    #     plt.imshow(spec, origin='lower')
-    #     save_path = os.path.join(os.getcwd(), "spectrograms", f"epoch={self.current_epoch}", f"{idx+1}.png")
-    #     os.makedirs(os.path.dirname(save_path), exist_ok=True)
-    #     plt.savefig(save_path, format='png')
-    #     # wandb.log({f"spec_sample_{idx+self.global_rank}": spec}, step=self.global_step)
-    #     plt.close(fig)
-    #     return fig

@@ -111,27 +111,12 @@ class NoiseDataModule(LightningDataModule):
         trainset,
         train_batch_size,
         num_val_audio,
-        audio_len,
         num_workers,
-        val_enhancement=False,
-        speech_dataset_params=None,
-        video_transform=None,
-        **kwargs
     ):
         super().__init__()
 
         # trainset and testset are expected to be instantiated before passing to DataModule
-        self.trainset = trainset
-        self.valset = ValDataset(num_val_audio, audio_len)
-        self.val_enhancement = val_enhancement
-        if val_enhancement:
-            assert speech_dataset_params is not None
-            val_dir = "/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/val_files/enhancement/"
-            self.val_enhancement = EnhancementTestDataset(val_dir, audio_len, True, video_transform, False)
-            # num_mixtures = 4
-            # self.val_enhancement.mouthcrop_filenames = random.choices(self.val_enhancement.mouthcrop_filenames, k=num_mixtures)
-            # self.val_enhancement.noise_filenames = random.sample(self.val_enhancement.noise_filenames, k=num_mixtures)
-        
+        self.trainset = trainset      
         self.train_batch_size = train_batch_size
         self.val_batch_size = num_val_audio
         self.num_workers = num_workers
@@ -157,49 +142,6 @@ class NoiseDataModule(LightningDataModule):
                               num_workers=self.num_workers, 
                               shuffle=True, 
                               drop_last=True)
-
-    def val_dataloader(self):
-        if torch.cuda.device_count() > 1 and torch.distributed.is_initialized():
-            # Use DistributedSampler for distributed training
-            enh_sampler = DistributedSampler(self.val_enhancement, shuffle=False, num_replicas=1, rank=0)
-            dataloader = DataLoader(self.val_enhancement, 
-                                            batch_size=len(self.val_enhancement), 
-                                            num_workers=self.num_workers, 
-                                            sampler=enh_sampler,)
-            
-        else:
-            dataloader = DataLoader(self.val_enhancement, 
-                                            batch_size=len(self.val_enhancement), 
-                                            num_workers=self.num_workers, 
-                                            shuffle=False)
-                
-        return dataloader
-
-
-    # def val_dataloader(self):
-    #     if torch.cuda.device_count() > 1 and torch.distributed.is_initialized():
-    #         # Use DistributedSampler for distributed training
-    #         sampler = DistributedSampler(self.valset, shuffle=False, num_replicas=1, rank=0)
-    #         dataloaders = [DataLoader(self.valset, batch_size=self.val_batch_size, num_workers=self.num_workers, sampler=sampler,)]
-
-    #         if self.val_enhancement:
-    #             enh_sampler = DistributedSampler(self.val_enhancement, shuffle=False, num_replicas=1, rank=0)
-    #             dataloaders.append(DataLoader(self.val_enhancement, 
-    #                                           batch_size=len(self.val_enhancement), 
-    #                                           num_workers=self.num_workers, 
-    #                                           sampler=enh_sampler,)
-    #                                 )
-
-            
-    #     else:
-    #         dataloaders = [DataLoader(self.valset, batch_size=self.val_batch_size, num_workers=self.num_workers, shuffle=False)]
-    #         if self.val_enhancement:
-    #             dataloaders.append(DataLoader(self.val_enhancement, 
-    #                                           batch_size=len(self.val_enhancement), 
-    #                                           num_workers=self.num_workers, 
-    #                                           shuffle=False))
-                
-    #     return dataloaders
 
 
 if __name__ == "__main__":

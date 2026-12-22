@@ -1,7 +1,6 @@
 from tqdm import tqdm
 import torch
 
-# from src.testing.samplers.base_sampler import Sampler
 
 class EulerHeunSampler():
 

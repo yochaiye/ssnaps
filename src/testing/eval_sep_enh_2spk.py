@@ -1,9 +1,8 @@
 import csv
 import random
 import time
-import pandas as pd
 from functools import partial
-from typing import List, Tuple
+from typing import Tuple
 import os
 
 import numpy as np
@@ -16,12 +15,9 @@ warnings.filterwarnings("ignore")
 
 import hydra
 import pyrootutils
-from torch.utils.data import DataLoader
-from lightning import Trainer
-from lightning.pytorch.loggers import Logger
 from omegaconf import DictConfig, OmegaConf
 from argparse import ArgumentParser
-from os.path import join, abspath
+from os.path import join
 import yaml
 from pathlib import Path
 from glob import glob
@@ -52,13 +48,9 @@ pyrootutils.setup_root(__file__, indicator=".project-root", pythonpath=True)
 # ------------------------------------------------------------------------------------ #
 
 from src import utils
-from src.models.visual_encoders.avhubert import AVHubertFinetuned
 from src.models.visual_encoders.braven import BRAVEn
-from src.sde.edm import EDM
-from src.testing.samplers.separation_with_noise.dps_new import EulerHeunSamplerDPS
 from src.testing.samplers.separation_with_noise.daps.sampler import DAPS
 from src.testing.samplers.separation_with_noise.daps.forward_operator import get_operator
-from src.testing.compute_dnsmos import compute_dnnmos
 
 log = utils.get_pylogger(__name__)
 
@@ -138,8 +130,6 @@ def evaluate(args, speech_cfg: DictConfig, noise_cfg: DictConfig) -> Tuple[dict,
 
     if speech_cfg.model.video_encoder is None or audio_only:
         visual_encoder, video_transform = None, None
-    elif speech_cfg.model.video_encoder == "avhubert":
-        visual_encoder, video_transform = AVHubertFinetuned()
     elif speech_cfg.model.video_encoder == "braven":
         visual_encoder, video_transform = BRAVEn()
         visual_encoder.eval()
@@ -147,70 +137,32 @@ def evaluate(args, speech_cfg: DictConfig, noise_cfg: DictConfig) -> Tuple[dict,
     else:
         raise ValueError("Visual encoder unsupported.")
     
-
-    # In reality the speech and noise constituents use the same SDE, but here we define two because
-    # the speech and noise have different preconditioning (cskip etc) which are implemented in the SDE objects
-    speech_sde = EDM(speech_cfg.diffusion.sde_hp)
-    noise_sde = EDM(noise_cfg.diffusion.sde_hp)
     
-    if args.inverse_sampler == 'dps':
-        speech_cfg["diffusion"]["inference"]["sampling_params"]["sde_hp"]["sigma_max"] = 4
-        speech_cfg["diffusion"]["inference"]["sampling_params"]["sde_hp"]["sigma_min"] = 1e-5
-        speech_cfg["diffusion"]["inference"]["sampling_params"]["T"] = 401
-        speech_cfg["diffusion"]["inference"]["sampling_params"]["Schurn"] = 30
-        noise_cfg["diffusion"]["inference"]["sampling_params"]["sde_hp"]["sigma_max"] = 4
-        noise_cfg["diffusion"]["inference"]["sampling_params"]["sde_hp"]["sigma_min"] = 1e-5
-        noise_cfg["diffusion"]["inference"]["sampling_params"]["T"] = 401
-        noise_cfg["diffusion"]["inference"]["sampling_params"]["Schurn"] = 30
-        zeta = 0.5
-        if "wham" in noise_cfg.ckpt_path:
-            cfg_weight = 0.5
-        else:
-            cfg_weight = 0.8
-
-        sampler = EulerHeunSamplerDPS(speech_ema_model, noise_ema_model, speech_sde, noise_sde, speech_cfg, noise_cfg)
-
-    elif args.inverse_sampler == 'daps':
-        speech_cfg.diffusion.inference.sampling_params.order = 1
-        noise_cfg.diffusion.inference.sampling_params.order = 1  
-        if args.zero_schurn:
-            speech_cfg.diffusion.inference.sampling_params.Schurn = 0
-            noise_cfg.diffusion.inference.sampling_params.Schurn = 0
-        with hydra.initialize(version_base=None, config_path=f"../configs_new/samplers/sep_enh"):
-            daps_cfg = hydra.compose(config_name=f"daps_{args.loss_domain}_2_spk_new")
-        cfg_weight = daps_cfg.cfg_weight
-        speech_cfg.diffusion.inference.sampling_params.T = daps_cfg.diffusion_scheduler_config.num_steps
-        speech_cfg.diffusion.inference.sampling_params.sde_hp.sigma_min = daps_cfg.diffusion_scheduler_config.sigma_min
-        noise_cfg.diffusion.inference.sampling_params.T = daps_cfg.diffusion_scheduler_config.num_steps
-        noise_cfg.diffusion.inference.sampling_params.sde_hp.sigma_min = daps_cfg.diffusion_scheduler_config.sigma_min
-        opertator = get_operator("mix_" + args.loss_domain + "_loss")
-        posterior_sampler = daps_cfg["posterior_sampler"]
-        sampler = DAPS(daps_cfg["annealing_scheduler_config"],
-                        speech_cfg,
-                        noise_cfg,
-                        daps_cfg[posterior_sampler]["mcmc_sampler_config"])
+    speech_cfg.diffusion.inference.sampling_params.order = 1
+    noise_cfg.diffusion.inference.sampling_params.order = 1  
+    speech_cfg.diffusion.inference.sampling_params.Schurn = 0
+    noise_cfg.diffusion.inference.sampling_params.Schurn = 0
+    with hydra.initialize(version_base=None, config_path=f"../configs/samplers/sep_enh"):
+        daps_cfg = hydra.compose(config_name=f"daps_{args.loss_domain}_2_spk")
+    cfg_weight = daps_cfg.cfg_weight
+    speech_cfg.diffusion.inference.sampling_params.T = daps_cfg.diffusion_scheduler_config.num_steps
+    speech_cfg.diffusion.inference.sampling_params.sde_hp.sigma_min = daps_cfg.diffusion_scheduler_config.sigma_min
+    noise_cfg.diffusion.inference.sampling_params.T = daps_cfg.diffusion_scheduler_config.num_steps
+    noise_cfg.diffusion.inference.sampling_params.sde_hp.sigma_min = daps_cfg.diffusion_scheduler_config.sigma_min
+    opertator = get_operator("mix_" + args.loss_domain + "_loss")
+    posterior_sampler = daps_cfg["posterior_sampler"]
+    sampler = DAPS(daps_cfg["annealing_scheduler_config"],
+                    speech_cfg,
+                    noise_cfg,
+                    daps_cfg[posterior_sampler]["mcmc_sampler_config"])
 
     fieldnames = ["sisdr_est", "pesq_est", "estoi_est", 
-                #   "sig_mos_est", "bak_mos_est", "ovr_mos_est",
-                  "sisdr_mix", "pesq_mix", "estoi_mix", 
-                #   "sig_mos_mix", "bak_mos_mix", "ovr_mos_mix"
-                  ]
+                  "sisdr_mix", "pesq_mix", "estoi_mix",]
                     
 
     outdir = os.path.dirname(args.mixtures_dir)
     models_names = speech_cfg.ckpt_path.split('/')[-5] + "__" + noise_cfg.ckpt_path.split('/')[-5]
-    if 'vox2+dns' in args.mixtures_dir:
-        outdir = os.path.dirname(outdir)
-        sir_dir = os.path.basename(os.path.dirname(args.mixtures_dir))
-        if args.zero_schurn:
-            outdir = os.path.join(outdir, "results", sir_dir, args.inverse_sampler + "_" + args.loss_domain+'_new_schurn0_time_meas', models_names)
-        else:
-            outdir = os.path.join(outdir, "results", sir_dir, args.inverse_sampler + "_" + args.loss_domain+'_new_time_meas', models_names)
-    else:
-        if args.zero_schurn:
-            outdir = os.path.join(outdir, "results", args.inverse_sampler + "_" + args.loss_domain+'_new_schurn0_dcase_gs', models_names)
-        else:
-            outdir = os.path.join(outdir, "results", args.inverse_sampler + "_" + args.loss_domain+'_new', models_names)
+    outdir = os.path.join(outdir, "results",  args.loss_domain, models_names)
     os.makedirs(outdir, exist_ok=True)
     
     results_filename1 = os.path.join(outdir, "results_s1.csv")
@@ -232,9 +184,7 @@ def evaluate(args, speech_cfg: DictConfig, noise_cfg: DictConfig) -> Tuple[dict,
     with open(results_filename1, 'a') as f1, open(results_filename2, 'a') as f2:
         writer1 = csv.DictWriter(f1, fieldnames=fieldnames)
         writer2 = csv.DictWriter(f2, fieldnames=fieldnames)
-        avg_metrics = {"sisdr_est": np.zeros(2), "pesq_est": np.zeros(2), "estoi_est": np.zeros(2), 
-                       "sisdr_mix": np.zeros(2), "pesq_mix": np.zeros(2), "estoi_mix": np.zeros(2), 
-                       }
+
         for i, (info) in tqdm(enumerate(mixtures_info)):
 
             outdir_mix = os.path.join(outdir, "separated_files", f"mix_{i+1}")
@@ -243,32 +193,24 @@ def evaluate(args, speech_cfg: DictConfig, noise_cfg: DictConfig) -> Tuple[dict,
             if i == 0:
                 writer1.writeheader()
                 writer2.writeheader()
-            # if i < 25:
-            #     continue
             os.makedirs(outdir_mix, exist_ok=True)
             
-            mix_path = os.path.join(args.mixtures_dir, f"mix_{i+1}", "mix.wav")
             video1_path = os.path.join(args.mixtures_dir, f"mix_{i+1}", "mouthcrop1.npz")
             video2_path = os.path.join(args.mixtures_dir, f"mix_{i+1}", "mouthcrop2.npz")
 
-            clean1 = read_audio(info["clean1"].replace('/dsi/', '/private/gannot-lab/'))
+            clean1 = read_audio(info["clean1"])
             clean1 = clean1[:, int(info["clean1_start"]):int(info["clean1_end"])]
             clean1 = clean1 / 1.1 / clean1.abs().max()
-            clean2 = read_audio(info["clean2"].replace('/dsi/', '/private/gannot-lab/'))
+            clean2 = read_audio(info["clean2"])
             clean2 = clean2[:, int(info["clean2_start"]):int(info["clean2_end"])]
             clean2 = clean2 / 1.1 / clean2.abs().max()
             clean = torch.cat((clean1, clean2), dim=0)
 
-            noise = read_audio(info["noise"].replace('/dsi/', '/private/gannot-lab/'))
+            noise = read_audio(info["noise"])
             noise = noise[:, int(info["noise_start"]):int(info["noise_end"])]
             noise = noise / 1.1 / noise.abs().max()
 
-            if 'sir=0dB' in args.mixtures_dir:
-                sir = 0
-            elif 'sir=5dB' in args.mixtures_dir:
-                sir = 5
-            else:
-                sir = float(info['sir'])
+            sir = float(info['sir'])
             snr = float(info["snr"])
             intrf_gain = clean1.std() / clean2.std() * 10 ** (-sir/20)
             if sir > 0:
@@ -280,11 +222,6 @@ def evaluate(args, speech_cfg: DictConfig, noise_cfg: DictConfig) -> Tuple[dict,
 
             mixture = clean1 + intrf_gain * clean2 + noise_gain * noise
             mixture = mixture.cuda()
-            
-
-            # mixture, fs = torchaudio.load(mix_path)
-            # assert fs == 16000
-            # mixture = mixture.mean(dim=0, keepdim=True).cuda()     # mono
 
             video1 = np.load(video1_path)["data"]
             video1 = video_transform(video1)
@@ -297,17 +234,13 @@ def evaluate(args, speech_cfg: DictConfig, noise_cfg: DictConfig) -> Tuple[dict,
             vis_feat = torch.cat([vis_feat1, vis_feat2], dim=0)
             num_speakers = vis_feat.size(0)
 
-            if args.inverse_sampler == 'dps':
-                est = sampler.separate(vis_feat, mixture, num_speakers, zeta, cfg_weight, vis_feat.device, None)
-            elif args.inverse_sampler == 'daps':
-                shape = (1, num_speakers+1, mixture.size(-1))
-                init_sources = sampler.get_start(shape, vis_feat.device)
-                # loss_domain = "time"
-                mixture = mixture.unsqueeze(1)
-                clean_sources = {'speech': torch.stack((clean1, intrf_gain * clean2), dim=1).cuda(), 'noise': torch.zeros_like(noise.unsqueeze(1).cuda())}
-                est = sampler.sample(speech_ema_model, noise_ema_model, init_sources, opertator, mixture, vis_feat, cfg_weight, args.loss_domain, clean_sources, verbose=True)
-                est = est.squeeze(0)
-                mixture = mixture.squeeze(1)
+            shape = (1, num_speakers+1, mixture.size(-1))
+            init_sources = sampler.get_start(shape, vis_feat.device)
+            # loss_domain = "time"
+            mixture = mixture.unsqueeze(1)
+            est = sampler.sample(speech_ema_model, noise_ema_model, init_sources, opertator, mixture, vis_feat, cfg_weight, args.loss_domain, verbose=True)
+            est = est.squeeze(0)
+            mixture = mixture.squeeze(1)
             print(f"Sampling took {time.time() - start: .2f} seconds")
             est = est[:num_speakers].cpu()
             est = est / 1.1 / est.abs().max(dim=-1, keepdim=True).values
@@ -316,59 +249,32 @@ def evaluate(args, speech_cfg: DictConfig, noise_cfg: DictConfig) -> Tuple[dict,
 
             sisdr_est = scale_invariant_signal_distortion_ratio(est, clean).numpy()
             sisdr_mix = scale_invariant_signal_distortion_ratio(mixture.repeat(num_speakers, 1), clean).numpy()
-
-            # dnsmos1 = compute_dnnmos(est[0].numpy(), 16000)
-            # dnsmos2 = compute_dnnmos(est[1].numpy(), 16000)
-            # dnsmos = [dnsmos1, dnsmos2]
-            # dnsmos_mix = compute_dnnmos(mixture[0].numpy(), 16000)
             
-            # torchaudio.save(os.path.join(outdir_mix, f"mix.wav"), mixture, 16000)
             for j in range(num_speakers):                
                 # save estimated
                 torchaudio.save(os.path.join(outdir_mix, f"est{j+1}.wav"), est[j:j+1], 16000)
 
-            resample = torchaudio.transforms.Resample(16000, 8000)
-            est = resample(est).numpy()
-            clean = resample(clean).numpy()
-            mixture = resample(mixture).squeeze(0).numpy()
-            pesq_mix = [pesq(8000, s, mixture, "nb") for s in clean]
-            pesq_est = [pesq(8000, clean[i], est[i], "nb") for i in range(num_speakers)]
-            estoi_mix = [stoi(s, mixture, 8000, extended=True) for s in clean]
-            estoi_est = [stoi(clean[i], est[i], 8000, extended=True) for i in range(num_speakers)]
+            est = est.numpy()
+            clean = clean.numpy()
+            mixture = mixture.squeeze(0).numpy()
+            pesq_mix = [pesq(16000, s, mixture) for s in clean]
+            pesq_est = [pesq(16000, clean[i], est[i]) for i in range(num_speakers)]
+            estoi_mix = [stoi(s, mixture, 16000, extended=True) for s in clean]
+            estoi_est = [stoi(clean[i], est[i], 16000, extended=True) for i in range(num_speakers)]
 
             for j, (writer, f) in enumerate(zip([writer1, writer2], [f1, f2])):
                 writer.writerow({
                     "sisdr_est": f"{sisdr_est[j]: .2f}",
                     "pesq_est": f"{pesq_est[j]: .2f}",
                     "estoi_est": f"{estoi_est[j]: .2f}",
-                    # "sig_mos_est": f"{dnsmos[j]['sig_mos']: .2f}",
-                    # "bak_mos_est": f"{dnsmos[j]['bak_mos']: .2f}",
-                    # "ovr_mos_est": f"{dnsmos[j]['ovr_mos']: .2f}",
                     "sisdr_mix": f"{sisdr_mix[j]: .2f}",
                     "pesq_mix": f"{pesq_mix[j]: .2f}",
                     "estoi_mix": f"{estoi_mix[j]: .2f}",
-                    # "sig_mos_mix": f"{dnsmos_mix['sig_mos']: .2f}",
-                    # "bak_mos_mix": f"{dnsmos_mix['bak_mos']: .2f}",
-                    # "ovr_mos_mix": f"{dnsmos_mix['ovr_mos']: .2f}",
                 })
                 f.flush()
 
-            # avg_metrics["sisdr_est"] += np.array(sisdr_est)
-            # avg_metrics["pesq_est"] += np.array(pesq_est)
-            # avg_metrics["estoi_est"] += np.array(estoi_est)
-            # avg_metrics["sisdr_mix"] += np.array(sisdr_mix)
-            # avg_metrics["pesq_mix"] += np.array(pesq_mix)
-            # avg_metrics["estoi_mix"] += np.array(estoi_mix)
 
-        # for k in avg_metrics.keys():
-        #     avg_metrics[k] /= len(mixtures_info)
-        # with open(os.path.join(outdir, "avg_metrics.txt"), 'w') as f:
-        #     for k in avg_metrics.keys():
-        #         line = k + f': {avg_metrics[k]:.2f}\n'
-        #         f.write(line)
-
-
-def load_cfg(args, model_type="speech", metric=None):
+def load_cfg(args, model_type="speech"):
     assert model_type in ["speech", "noise"]
     if model_type == "speech":
         run_dir = args.speech_run_name
@@ -376,11 +282,8 @@ def load_cfg(args, model_type="speech", metric=None):
         run_dir = args.noise_run_name
 
     config_path = join(run_dir, ".hydra")
-    ckpt_path = join(run_dir, "checkpoints")
-    if metric in ["pesq", "sisdr"]:
-        ckpt_path = glob(f"{ckpt_path}/{metric}*=*.ckpt")[0]
-    else:
-        ckpt_path = glob(f"{ckpt_path}/epoch=*.ckpt")[0]
+    ckpt_dir = join(run_dir, "checkpoints")
+    ckpt_path = glob(f"{ckpt_dir}/epoch=*.ckpt")[0]
 
     cfg = yaml.safe_load(Path(join(config_path, "config.yaml")).read_text())
     hydra_cfg = yaml.safe_load(Path(join(config_path, "hydra.yaml")).read_text())
@@ -389,8 +292,6 @@ def load_cfg(args, model_type="speech", metric=None):
     cfg["ckpt_path"] = ckpt_path
     cfg["logger"] = None
      
-    # if model_type == "speech":
-    #     cfg["data"]["voxceleb2"] = None
     cfg["diffusion"]["inference"]["mode"] = "separation"
     cfg["diffusion"]["inference"]["treshold_on_grads"] = False
     cfg["diffusion"]["inference"]["data_consistency"] = False
@@ -412,16 +313,12 @@ if __name__ == "__main__":
     parser = ArgumentParser()
     parser.add_argument("--speech_run_name", type=str, default="/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/experiments/speech_prior_vox2_braven/runs/2025-07-29_03-36-18/", required=False, help='Directory containing the run logs')
     parser.add_argument("--noise_run_name", type=str, default="/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/experiments/noise_prior_dnsmos_daps/runs/2025-11-27_04-11-31/", required=False, help='Directory containing the run logs')
-    # parser.add_argument("--noise_run_name", type=str, default="/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/experiments/noise_prior_dnsmos/runs/2025-06-25_15-38-15/", required=False, help='Directory containing the run logs')
-    # parser.add_argument("--noise_run_name", type=str, default="/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/experiments/noise_prior_wham_res_block=2/runs/2025-06-30_14-47-08/", required=False, help='Directory containing the run logs')
     parser.add_argument("--mixtures_dir", type=str, default="/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/test_files/separation+enhancement/2spk/vox2+dns/sir=0dB/", help='directory with noisy speech mixtures')
-    parser.add_argument("--inverse_sampler", type=str, default="daps", choices=["dps", "daps"])
     parser.add_argument("--loss_domain", type=str, default="freq", choices=["time", "freq"])
-    parser.add_argument("--zero_schurn", action='store_true')
 
     args = parser.parse_args()
 
-    speech_cfg = load_cfg(args, "speech", "pesq")
+    speech_cfg = load_cfg(args, "speech")
     noise_cfg = load_cfg(args, "noise")
 
     evaluate(args, speech_cfg, noise_cfg)
