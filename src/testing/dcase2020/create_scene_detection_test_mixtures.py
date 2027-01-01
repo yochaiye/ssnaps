@@ -76,22 +76,6 @@ mouthcrops_filenames = glob.glob(os.path.join(speech_dir, "*/*.npz"))
 speech_filenames = [f.replace("/mouth_crops/", "/audios/").replace(".npz", ".wav") for f in mouthcrops_filenames]
 
 
-# lrs2_videos_dir = "/private/gannot-lab/gannot-lab2/datasets2/LRS2/"
-# videos_list_file = os.path.join(lrs2_videos_dir, "mvlrs_v1", "pretrain.txt")
-# lrs2_mouthcrops_filenames = []
-# with open(videos_list_file, "r") as f:
-#     _video_ids = f.readlines()
-# for _vid in _video_ids:
-#     mouthroi_file = os.path.join(lrs2_videos_dir, "mouth_crops", "main", _vid.strip("\n")+".npz")
-#     mouthroi_file = mouthroi_file.replace(" NF", "").replace(" MV", "")
-#     if os.path.isfile(mouthroi_file):
-#         lrs2_mouthcrops_filenames.append(mouthroi_file)
-# lrs2_mouthcrops_filenames.sort()
-# lrs2_speech_filenames = [f.replace("/mouth_crops/", "/audios/").replace(".npz", ".wav") for f in lrs2_mouthcrops_filenames]
-# mouthcrops_filenames += lrs2_mouthcrops_filenames
-# speech_filenames += lrs2_speech_filenames
-
-
 mixtures = []
 i = 0
 with tqdm(total=num_mixtures) as pbar:

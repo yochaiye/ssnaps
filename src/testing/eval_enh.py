@@ -130,7 +130,7 @@ def evaluate(args, speech_cfg: DictConfig, noise_cfg: DictConfig) -> Tuple[dict,
     if speech_cfg.model.video_encoder is None or audio_only:
         visual_encoder, video_transform = None, None
     elif speech_cfg.model.video_encoder == "braven":
-        visual_encoder, video_transform = BRAVEn()
+        visual_encoder, video_transform = BRAVEn(speech_cfg.visual_encoder_ckpt)
         visual_encoder.eval()
         visual_encoder.cuda()
     else:
@@ -159,9 +159,7 @@ def evaluate(args, speech_cfg: DictConfig, noise_cfg: DictConfig) -> Tuple[dict,
                   "sisdr_mix", "pesq_mix", "estoi_mix"]
                     
 
-    outdir = os.path.dirname(args.mixtures_dir)
-    models_names = speech_cfg.ckpt_path.split('/')[-5] + "__" + noise_cfg.ckpt_path.split('/')[-5]
-    outdir = os.path.join(outdir, "results", args.loss_domain, models_names)
+    outdir = os.path.join(args.output_dir, "results")
     os.makedirs(outdir, exist_ok=True)
     
     results_filename = os.path.join(outdir, "results.csv")
@@ -254,7 +252,7 @@ def load_cfg(args, model_type="speech"):
 
     config_path = join(run_dir, ".hydra")
     ckpt_dir = join(run_dir, "checkpoints")
-    ckpt_path = glob(f"{ckpt_dir}/epoch=*.ckpt")[0]
+    ckpt_path = glob(f"{ckpt_dir}/*.ckpt")[0]
 
     cfg = yaml.safe_load(Path(join(config_path, "config.yaml")).read_text())
     hydra_cfg = yaml.safe_load(Path(join(config_path, "hydra.yaml")).read_text())
@@ -282,9 +280,10 @@ def load_cfg(args, model_type="speech"):
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("--speech_run_name", type=str, default="/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/experiments/speech_prior_vox2_braven/runs/2025-07-29_03-36-18/", required=False, help='Directory containing the run logs')
-    parser.add_argument("--noise_run_name", type=str, default="/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/experiments/noise_prior_dnsmos_daps/runs/2025-11-27_04-11-31/", required=False, help='Directory containing the run logs')
-    parser.add_argument("--mixtures_dir", type=str, default="/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/test_files/enhancement/vox2+dns/", help='directory with noisy speech mixtures')
+    parser.add_argument("--speech_run_name", type=str, default="speech_ckpt/", required=False, help='Directory containing the run logs')
+    parser.add_argument("--noise_run_name", type=str, default="noise_ckpt/", required=False, help='Directory containing the run logs')
+    parser.add_argument("--mixtures_dir", type=str, default="/private/gannot-lab/gannot-lab1/users/yochai_yemini/av_dps_separation/test_files/enhancement/vox2+dcase/", help='directory with noisy speech mixtures')
+    parser.add_argument("--output_dir", type=str, default="vox2+dcase")
     parser.add_argument("--loss_domain", type=str, default="freq", choices=["time", "freq"])
 
     args = parser.parse_args()

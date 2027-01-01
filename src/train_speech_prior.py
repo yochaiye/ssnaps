@@ -2,16 +2,14 @@ from typing import List, Tuple
 import os
 
 from data.speech_datamodule import AVDataModule
-from models.visual_encoders.avhubert import AVHubertFinetuned
 from models.visual_encoders.braven import BRAVEn
-# os.environ['CUDA_VISIBLE_DEVICES'] = '0'
+os.environ['CUDA_VISIBLE_DEVICES'] = '0'
 import warnings
 warnings.filterwarnings("ignore")
 
-from torch.utils.data import ConcatDataset
 import hydra
 import pyrootutils
-from lightning import LightningDataModule, LightningModule, Trainer, seed_everything
+from lightning import Trainer, seed_everything
 from pytorch_lightning.utilities.model_summary import ModelSummary
 from lightning.pytorch.loggers import Logger
 from omegaconf import DictConfig, OmegaConf
@@ -36,7 +34,7 @@ pyrootutils.setup_root(__file__, indicator=".project-root", pythonpath=True)
 # ------------------------------------------------------------------------------------ #
 
 from src import utils
-from src.models.lightning_model import Diffusion
+from models.speech_lightning_model_with_sep import Diffusion
 
 log = utils.get_pylogger(__name__)
 
@@ -55,10 +53,8 @@ def train(cfg: DictConfig) -> Tuple[dict, dict]:
 
     if cfg.model.video_encoder is None or audio_only:
         visual_encoder, video_transform = None, None
-    elif cfg.model.video_encoder == "avhubert":
-        visual_encoder, video_transform = AVHubertFinetuned()
     elif cfg.model.video_encoder == "braven":
-        visual_encoder, video_transform = BRAVEn()
+        visual_encoder, video_transform = BRAVEn(cfg.visual_encoder_ckpt)
     else:
         raise ValueError("Visual encoder unsupported.")
 
@@ -69,6 +65,7 @@ def train(cfg: DictConfig) -> Tuple[dict, dict]:
     datamodule = AVDataModule(lrs3_trainset, 
                               voxceleb2_trainset, 
                               valset,
+                              cfg.data.num_val_files,
                               video_transform, 
                               audio_only,
                               cfg.data.train_batch_size,
@@ -77,18 +74,32 @@ def train(cfg: DictConfig) -> Tuple[dict, dict]:
     
     log.info(f"Instantiating model")
     diffusion_backbone = hydra.utils.instantiate(cfg.model.diffusion_backbone)
-    cfg.diffusion.inference.same_as_training = True
+    # cfg.diffusion.inference.same_as_training = True
+
+    # cfg_sep = cfg.copy()
+    cfg.diffusion.inference.same_as_training = False
+    cfg["diffusion"]["inference"]["rec_loss_domain"] = "freq"
+    cfg["diffusion"]["inference"]["sampling_params"]["sde_hp"]["sigma_max"] = 3
+    cfg["diffusion"]["inference"]["sampling_params"]["sde_hp"]["sigma_min"] = 1e-5
+    cfg["diffusion"]["inference"]["sampling_params"]["T"] = 301
+    cfg["diffusion"]["inference"]["sampling_params"]["Schurn"] = 30
+    cfg["diffusion"]["inference"]["treshold_on_grads"] = False
+    cfg["diffusion"]["inference"]["data_consistency"] = False
+    cfg["diffusion"]["inference"]["rec_loss_domain"] = "freq"
+    
+    cfg["diffusion"]["inference"]["sampling_params"]["Schurn"] = 0
+
     model = Diffusion(diffusion_backbone, visual_encoder, cfg)
 
     callbacks = utils.instantiate_callbacks(cfg.callbacks)
 
+    log.info("Instantiating loggers...")
     run_id, ckpt_path = utils.get_wandb_run_id_and_ckpt_path(os.getcwd(), cfg.ckpt_path)
     if run_id:
         cfg.ckpt_path = ckpt_path
         if cfg.get("logger") is not None:
             cfg.logger.wandb.id = run_id
 
-    log.info("Instantiating loggers...")
     logger: List[Logger] = utils.instantiate_loggers(cfg.get("logger"))
 
     log.info(f"Instantiating trainer")

@@ -14,6 +14,6 @@ sync_batchnorm: true
 use_distributed_sampler: false
 check_val_every_n_epoch: 2
 # deterministic: false
-# fast_dev_run: 1
+fast_dev_run: 1
 # limit_train_batches: 4
 # limit_val_batches: 1

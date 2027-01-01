@@ -16,7 +16,6 @@ def evaluate(clean, est, mixture):
     sisdr_mix = scale_invariant_signal_distortion_ratio(mixture.repeat(1, num_speakers, 1), clean)
     sisdr_mix = sisdr_mix.mean().item()
 
-    resample = torchaudio.transforms.Resample(16000, 8000)
     est = est.squeeze(0).numpy()
     clean = clean.squeeze(0).numpy()
     mixture = mixture.squeeze().numpy()
@@ -34,14 +33,17 @@ def evaluate(clean, est, mixture):
 
 
 def separate_and_evaluate(sampler, operator, speech_ema_model, noise_ema_model, vis_feat, mixture, num_speakers, cfg_weight, clean):
-# def separate_and_evaluate(sampler, vis_feat, mixture, num_speakers, zeta, cfg_weight, clean):
-    # vid_feat, mixture, num_speakers, zeta, cfg_weight, self.device, None
     device = vis_feat.device
-    # est = sampler.separate(vis_feat, mixture, num_speakers, zeta, cfg_weight, device, None)
-    shape = (1, num_speakers+1, mixture.size(-1))
-    init_sources = sampler.get_start(shape, device)
-    # loss_domain = "time"
-    est = sampler.sample(speech_ema_model, noise_ema_model, init_sources, operator, mixture, vis_feat, cfg_weight, 'freq', verbose=False)
+    if noise_ema_model:
+        shape = (1, num_speakers+1, mixture.size(-1))
+        init_sources = sampler.get_start(shape, device)
+        est = sampler.sample(speech_ema_model, noise_ema_model, init_sources, operator, mixture, vis_feat, cfg_weight, 'freq', verbose=False)
+    else:
+        shape = (1, num_speakers, mixture.size(-1))
+        init_sources = sampler.get_start(shape, device)
+        if mixture.ndim == 2:
+            mixture.unsqueeze_(0)
+        est = sampler.sample(speech_ema_model, init_sources, operator, mixture, vis_feat, cfg_weight, 'freq', verbose=False)
     est = est[:, :num_speakers].cpu()
     mixture = mixture / 1.1 / mixture.abs().max()
     est = est / 1.1 / est.abs().max(dim=-1, keepdim=True).values

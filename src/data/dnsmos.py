@@ -60,28 +60,5 @@ class DNSMOSDataset(Dataset):
             audio = audio + noise_std * torch.randn_like(audio)
 
         return {"audio": audio}
-    
-
-
-# class VoxCeleb2Dataset_Iterable(IterableDataset):
-#     def __init__(self, dataset: VoxCeleb2Dataset):
-#         """
-#         Args:
-#             dataset (LRS3Dataset): The underlying dataset from which to sample.
-#         """
-#         super().__init__()
-#         self.dataset = dataset
-
-#     def __iter__(self):
-#         while True:
-#             # Randomly select an index from the dataset
-#             idx = random.randint(0, len(self.dataset) - 1)
-#             # Fetch the sample corresponding to the random index
-#             yield self.dataset[idx]
-        
-
-# audios_dir = "/dsi/gannot-lab2/datasets2/dnsmos_noise"
-# ds = DNSMOSDataset(audios_dir, 63840, 0.12, True)
-# ds[10]
 
         

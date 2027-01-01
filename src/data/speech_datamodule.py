@@ -24,6 +24,7 @@ class AVDataModule(LightningDataModule):
         lrs3_trainset, 
         voxceleb2_trainset,
         valset,
+        num_val_files,
         video_transform,
         audio_only,
         train_batch_size,
@@ -42,7 +43,7 @@ class AVDataModule(LightningDataModule):
             trainset.append(self.voxceleb2_trainset)
         self.trainset = ConcatDataset(trainset)
         self.valset = valset(video_transform=video_transform, audio_only=audio_only)
-        self.valset.mouthcrop_filenames = random.choices(self.valset.mouthcrop_filenames, k=self.valset.num_files)
+        self.valset.mouthcrop_filenames = random.choices(self.valset.mouthcrop_filenames, k=num_val_files)
         
         self.train_batch_size = train_batch_size
         self.val_batch_size = val_batch_size

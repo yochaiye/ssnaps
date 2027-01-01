@@ -7,6 +7,7 @@ defaults:
   - /callbacks: default
   - /optimizer: adamw
   - /trainer: train
+  - /samplers/sep: daps_sep_freq
   - _self_
 
 callbacks:
@@ -16,15 +17,7 @@ callbacks:
     monitor: pesq_est
     mode: max
     save_top_k: 1
-    filename: "{pesq_est:.2f}-{global_step}"
-  sisdr_checkpoint:
-    _target_: lightning.pytorch.callbacks.ModelCheckpoint
-    dirpath: ${paths.output_dir}/checkpoints
-    monitor: sisdr_est
-    mode: max
-    save_top_k: 1
-    filename: "{sisdr_est:.2f}-{global_step}"
-#   rich_progress_bar:
+    filename: "{pesq_est:.2f}-{step}"
 
 model:
   diffusion_backbone:
@@ -40,7 +33,7 @@ model:
 
 data:
   lrs3: 
-  train_batch_size: 4
+  train_batch_size: 1
   num_val_audio: 4
   num_workers: 6
   audio_len: 64000

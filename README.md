@@ -2,7 +2,7 @@
 
 <div align="center">
 
-[Paper](https://arxiv.org/pdf/2602.01394v3) |
+[Paper](https://arxiv.org/pdf/2602.01394) |
 [Demo Page](https://ssnaps2026.github.io/ssnaps2026/) |
 <!-- [Introduction](#introduction) |
 [Test Files](#benchmarks-test-audio-signals-generated-by-lipvoicer) |

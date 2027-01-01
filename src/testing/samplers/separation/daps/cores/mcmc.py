@@ -49,21 +49,12 @@ class MCMCSampler(nn.Module):
         else:
             data_fitting_grad, data_fitting_loss = operator.gradient(x, measurement, model.ema_model.stft, return_loss=True)
         data_term = -data_fitting_grad / self.tau ** 2
-        # print(f"data norm: {data_term.norm().item():.2f}")
-        prior_grad = self.get_prior_grad(x, x0hat, model, loss_domain)
+        prior_grad = self.get_prior_grad(x, x0hat)
         prior_term = -prior_grad / sigma ** 2
         return prior_term + data_term, data_fitting_loss
-        # xt_term = (xt - x) / sigma ** 2
-        # prior_term = self.get_prior_score(x, x0hat, xt, model, sigma)
-        # return data_term + xt_term + prior_term, data_fitting_loss
 
-    def get_prior_grad(self, x, x0hat, model, loss_domain):
-        # if loss_domain == "time":
+    def get_prior_grad(self, x, x0hat):
         prior_grad = x - x0hat
-        # else:
-        #     x_tmp = x.clone().detach().requires_grad_(True)
-        #     prior_loss = self.compute_rec_loss(x0hat, x_tmp, model).sum()
-        #     prior_grad = torch.autograd.grad(prior_loss, x_tmp)[0]
         return prior_grad
 
     def get_prior_score(self, x, x0hat, xt, model, sigma):

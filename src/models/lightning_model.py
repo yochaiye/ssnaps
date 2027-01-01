@@ -71,14 +71,7 @@ class Diffusion(LightningModule):
         if video is None:
             return
         with torch.no_grad():
-            if self.args.model.video_encoder == "avhubert":
-                # _, _, embedding = self.visual_encoder.extract_finetune(
-                #     source={'video': video, 'audio': None}, padding_mask=None, output_layer=None, return_all_layer_results=True)
-                out = self.visual_encoder.extract_finetune(
-                    source={'video': video, 'audio': None}, padding_mask=None, output_layer=None)
-                embedding = torch.stack(out["layer_results"], dim=1)
-                embedding = embedding.permute(2, 1, 3, 0)   # B, L, C, T
-            elif self.args.model.video_encoder == "braven":
+            if self.args.model.video_encoder == "braven":
                 # input video should have dimensions B, T, H, W
                 embedding = self.visual_encoder(video.squeeze(1), None, return_feats="all")
                 embedding = embedding.permute(1, 0, 3, 2)

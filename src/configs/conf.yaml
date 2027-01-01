@@ -5,7 +5,8 @@ defaults:
 task_name: aviad
 tags: 
 seed: 42
-ckpt_path: 
+ckpt_path:
+visual_encoder_ckpt: "/home/dsi/yochai_yemini/PhD/Year6/raven/ckpts/vsr_prelrs3vox2avs_large_ftlrs3vox2avs_selftrain_braven.pth"
 
 logger:
   wandb:
@@ -22,7 +23,7 @@ logger:
     group: ''
     # tags: ${tags}
     job_type: 'train'
-    mode: online
+    mode: disabled # online
 
 
 paths:

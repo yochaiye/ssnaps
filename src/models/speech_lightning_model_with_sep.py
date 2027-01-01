@@ -10,8 +10,9 @@ from src.sde.edm import EDM
 from src.utils import log_audio_utils
 from src.testing.samplers.unconditional import EulerHeunSampler
 from src.testing.samplers.separation.dps import EulerHeunSamplerDPS
+from src.testing.samplers.separation.daps.sampler import DAPS
+from src.testing.samplers.separation.daps.forward_operator import get_operator
 from src.testing.evaluate_model import separate_and_evaluate
-from lightning.pytorch.utilities import grad_norm
 
 
 class Diffusion(LightningModule):
@@ -44,7 +45,15 @@ class Diffusion(LightningModule):
         self.sde = EDM(args.diffusion.sde_hp)
         self.uncond_sampler = EulerHeunSampler(self.ema, self.sde, args)
         self.uncond_sampler.T = 201
-        self.sep_sampler = EulerHeunSamplerDPS(self.ema, self.sde, args)
+        daps_cfg = args.samplers.sep
+        sampler_cfg = args.copy()
+        sampler_cfg.diffusion.inference.sampling_params.T = daps_cfg.diffusion_scheduler_config.num_steps
+        sampler_cfg.diffusion.inference.sampling_params.sde_hp.sigma_min = daps_cfg.diffusion_scheduler_config.sigma_min
+        sampler_cfg.diffusion.inference.sampling_params.Schurn = 0
+        self.sep_sampler = DAPS(daps_cfg.annealing_scheduler_config, 
+                                sampler_cfg, 
+                                daps_cfg.langevin.mcmc_sampler_config)
+        self.operator = get_operator("mix_freq_loss")
         
         self.args = args
         # self.cfg_drop_prob = self.args.model.cfg_drop_prob
@@ -73,14 +82,7 @@ class Diffusion(LightningModule):
         if video is None:
             return
         with torch.no_grad():
-            if self.args.model.video_encoder == "avhubert":
-                # _, _, embedding = self.visual_encoder.extract_finetune(
-                #     source={'video': video, 'audio': None}, padding_mask=None, output_layer=None, return_all_layer_results=True)
-                out = self.visual_encoder.extract_finetune(
-                    source={'video': video, 'audio': None}, padding_mask=None, output_layer=None)
-                embedding = torch.stack(out["layer_results"], dim=1)
-                embedding = embedding.permute(2, 1, 3, 0)   # B, L, C, T
-            elif self.args.model.video_encoder == "braven":
+            if self.args.model.video_encoder == "braven":
                 # input video should have dimensions B, T, H, W
                 embedding = self.visual_encoder(video.squeeze(1), None, return_feats="all")
                 embedding = embedding.permute(1, 0, 3, 2)
@@ -140,13 +142,14 @@ class Diffusion(LightningModule):
         clean = batch["audio"]
         sisdr_est, sisdr_mix = 0, 0
         pesq_est, pesq_mix = 0, 0
-        stoi_est, stoi_mix = 0, 0
+        estoi_est, estoi_mix = 0, 0
         num_mixtures = len(clean) // 2
         for i in range(num_mixtures):
             mixture = clean[2*i:2*i+2].sum(dim=0)
             vid_feat_i = vid_feat[2*i:2*i+2]
             clean_i = clean[2*i:2*i+2]
-            est, metrics = separate_and_evaluate(self.sep_sampler, vid_feat_i, mixture, num_speakers, zeta, cfg_weight, clean_i)
+            # est, metrics = separate_and_evaluate(self.sep_sampler, vid_feat_i, mixture, num_speakers, zeta, cfg_weight, clean_i)
+            est, metrics = separate_and_evaluate(self.sep_sampler, self.operator, self.ema, None, vid_feat_i, mixture, num_speakers, cfg_weight, clean_i)
             est = est.permute(1, 0, 2)
             if self.global_rank == 0:
                 self._log_audio(mixture, [f"mix{i+1}"], check_if_exists=True)
@@ -156,18 +159,18 @@ class Diffusion(LightningModule):
             sisdr_mix += metrics["sisdr_mix"]
             pesq_est += metrics["pesq_est"]
             pesq_mix += metrics["pesq_mix"]
-            stoi_est += metrics["stoi_est"]
-            stoi_mix += metrics["stoi_mix"]
+            estoi_est += metrics["estoi_est"]
+            estoi_mix += metrics["estoi_mix"]
         sisdr_est /= num_mixtures
         sisdr_mix /= num_mixtures
         pesq_est /= num_mixtures
         pesq_mix /= num_mixtures
-        stoi_est /= num_mixtures
-        stoi_mix /= num_mixtures
+        estoi_est /= num_mixtures
+        estoi_mix /= num_mixtures
 
-        self.log_dict({"sisdr_mix": sisdr_mix, "pesq_mix": pesq_mix, "stoi_mix": stoi_mix,},
+        self.log_dict({"sisdr_mix": sisdr_mix, "pesq_mix": pesq_mix, "estoi_mix": estoi_mix,},
                         on_step=True, on_epoch=True)
-        self.log_dict({"sisdr_est": sisdr_est, "pesq_est": pesq_est, "stoi_est": stoi_est,},
+        self.log_dict({"sisdr_est": sisdr_est, "pesq_est": pesq_est, "estoi_est": estoi_est,},
                         on_step=True, on_epoch=True)
         torch.set_grad_enabled(False)
         return

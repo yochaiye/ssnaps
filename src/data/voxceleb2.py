@@ -79,37 +79,5 @@ class VoxCeleb2Dataset(Dataset):
         video_id = "_".join(path_without_ext.split("/")[-3:])
 
         return {"video": mouthcrop, "audio": audio, 'filename': video_id}
-    
-
-
-class VoxCeleb2Dataset_Iterable(IterableDataset):
-    def __init__(self, dataset: VoxCeleb2Dataset):
-        """
-        Args:
-            dataset (LRS3Dataset): The underlying dataset from which to sample.
-        """
-        super().__init__()
-        self.dataset = dataset
-
-    def __iter__(self):
-        while True:
-            # Randomly select an index from the dataset
-            idx = random.randint(0, len(self.dataset) - 1)
-            # Fetch the sample corresponding to the random index
-            yield self.dataset[idx]
-        
-
-# videos_dir = "/dsi/gannot-lab2/datasets2/VoxCeleb2/dev/mp4/"
-# audios_dir = "/dsi/gannot-lab2/datasets2/VoxCeleb2/dev/audios/"
-# mouthcrops_dir = "/dsi/gannot-lab2/datasets2/VoxCeleb2/dev/mouth_crops/"
-# import sys
-# sys.path.extend(["/home/dsi/yochai_yemini/PhD/Year6/av_hubert/avhubert", "/home/dsi/yochai_yemini/PhD/Year6/av_hubert/fairseq"])
-# import utils as avhubert_utils
-# transform = avhubert_utils.Compose([
-#       avhubert_utils.Normalize(0.0, 255.0),
-#       avhubert_utils.CenterCrop((88, 88)),
-#       avhubert_utils.Normalize(0, 0.5)])
-# ds = VoxCeleb2Dataset(videos_dir, mouthcrops_dir, audios_dir, audio_std=0.057, audio_len=16000*3, video_transform=transform)
-# ds[10]
 
         

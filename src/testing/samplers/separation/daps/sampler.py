@@ -1,13 +1,9 @@
-import os
-import time
-from matplotlib import pyplot as plt
-import torchaudio
 import tqdm
 import torch
 import numpy as np
 import torch.nn as nn
 from .cores.trajectory import Trajectory
-from .cores.scheduler import get_diffusion_scheduler, DiffusionPFODE
+from .cores.scheduler import get_diffusion_scheduler
 from src.sde.edm import EDM
 from ...unconditional import EulerHeunSampler
 from .cores.mcmc import MCMCSampler
@@ -30,8 +26,8 @@ class DAPS(nn.Module):
             mcmc_sampler_config (dict): Configuration for MCMC sampler.
         """
         super().__init__()
-        annealing_scheduler_config, diffusion_scheduler_config = self._check(annealing_scheduler_config,
-                                                                             diffusion_scheduler_config)
+        annealing_scheduler_config, _ = self._check(annealing_scheduler_config,
+                                                    diffusion_scheduler_config)
         self.annealing_scheduler = get_diffusion_scheduler(**annealing_scheduler_config)
         self.cfg = diffusion_scheduler_config
         self.mcmc_sampler = MCMCSampler(**mcmc_sampler_config)
@@ -72,33 +68,11 @@ class DAPS(nn.Module):
                 xt = xt.view(-1, T)
                 x0hat = uncond_sampler.predict_unconditional(vis_feat, xt.shape, xt.device, cfg_weight, xt)
 
-            # outdir = "./debug_outputs_daps/step_" + str(step)
-            # os.makedirs(outdir, exist_ok=True)
-            # for i in range(x0hat.size(0)):
-            #     x0hat_save = x0hat[i:i+1] / 1.1 / x0hat[i:i+1].abs().max()
-            #     X = model.ema_model.stft(x0hat_save.unsqueeze(0))
-            #     X = torch.log(X.abs() + 1e-5).squeeze().cpu()
-            #     plt.figure()
-            #     plt.imshow(X, origin='lower')
-            #     plt.savefig(os.path.join(outdir, f"x0hat_{i+1}.png"))
-            #     x0hat_save = x0hat_save.cpu()
-            #     torchaudio.save(os.path.join(outdir, f"x0hat_{i+1}.wav"), x0hat_save, 16000)
             xt = xt.view(-1, num_speakers, T)
             x0hat = x0hat.view(-1, num_speakers, T)
 
             # 2. MCMC update
             x0y = self.mcmc_sampler.sample(xt, model, x0hat, operator, measurement, sigma, step / self.annealing_scheduler.num_steps, loss_domain)
-            x0y = x0y.view(-1, 1, T)
-            # for i in range(x0hat.size(0)):
-            #     x0y_save = x0y[i:i+1] / 1.1 / x0y[i:i+1].abs().max()
-            #     X = model.ema_model.stft(x0y_save)
-            #     X = torch.log(X.abs() + 1e-5).squeeze().cpu()
-            #     plt.figure()
-            #     plt.imshow(X, origin='lower')
-            #     plt.savefig(os.path.join(outdir, f"x0y_{i+1}.png"))
-            #     x0y_save = x0y_save.cpu()
-            #     torchaudio.save(os.path.join(outdir, f"x0y_{i+1}.wav"), x0y_save, 16000)
-            # plt.close('all')
 
             # 3. forward diffusion
             if step != self.annealing_scheduler.num_steps - 1:

@@ -6,7 +6,7 @@ warnings.filterwarnings("ignore")
 
 import hydra
 import pyrootutils
-from lightning import LightningDataModule, LightningModule, Trainer, seed_everything
+from lightning import Trainer, seed_everything
 from pytorch_lightning.utilities.model_summary import ModelSummary
 from lightning.pytorch.loggers import Logger
 from omegaconf import DictConfig, OmegaConf

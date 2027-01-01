@@ -15,9 +15,6 @@ warnings.filterwarnings("ignore")
 
 import hydra
 import pyrootutils
-from torch.utils.data import DataLoader
-from lightning import Trainer
-from lightning.pytorch.loggers import Logger
 from omegaconf import DictConfig, OmegaConf
 from argparse import ArgumentParser
 from os.path import join, abspath
@@ -51,13 +48,11 @@ pyrootutils.setup_root(__file__, indicator=".project-root", pythonpath=True)
 # ------------------------------------------------------------------------------------ #
 
 from src import utils
-from src.models.visual_encoders.avhubert import AVHubertFinetuned
 from src.models.visual_encoders.braven import BRAVEn
 from src.sde.edm import EDM
 from src.testing.samplers.separation.dps import EulerHeunSamplerDPS
 from src.testing.samplers.separation.daps.sampler import DAPS
 from src.testing.samplers.separation.daps.forward_operator import get_operator
-from src.testing.compute_dnsmos import compute_dnnmos
 
 log = utils.get_pylogger(__name__)
 
@@ -120,8 +115,6 @@ def evaluate(args, speech_cfg: DictConfig) -> Tuple[dict, dict]:
 
     if speech_cfg.model.video_encoder is None or audio_only:
         visual_encoder, video_transform = None, None
-    elif speech_cfg.model.video_encoder == "avhubert":
-        visual_encoder, video_transform = AVHubertFinetuned()
     elif speech_cfg.model.video_encoder == "braven":
         visual_encoder, video_transform = BRAVEn()
         visual_encoder.eval()
@@ -136,17 +129,12 @@ def evaluate(args, speech_cfg: DictConfig) -> Tuple[dict, dict]:
      
 
     fieldnames = ["sisdr_est", "pesq_est", "estoi_est", 
-                #   "sig_mos_est", "bak_mos_est", "ovr_mos_est",
-                  "sisdr_mix", "pesq_mix", "estoi_mix", 
-                #   "sig_mos_mix", "bak_mos_mix", "ovr_mos_mix"
-                  ]
+                  "sisdr_mix", "pesq_mix", "estoi_mix",]
                     
 
     outdir = os.path.dirname(args.mixtures_dir)
-    # sir_dir = os.path.basename(os.path.dirname(args.mixtures_dir))
     models_names = speech_cfg.ckpt_path.split('/')[7]
     outdir = os.path.join(outdir, "results", args.inverse_sampler + "_" + args.loss_domain, models_names)
-    # outdir = os.path.join(outdir, "results", sir_dir, args.inverse_sampler, models_names)
     os.makedirs(outdir, exist_ok=True)
     
     results_filename1 = os.path.join(outdir, "results_s1.csv")
@@ -165,7 +153,6 @@ def evaluate(args, speech_cfg: DictConfig) -> Tuple[dict, dict]:
         with hydra.initialize(version_base=None, config_path="../configs_new/samplers"):
             daps_cfg = hydra.compose(config_name="daps_sep" + "_" + args.loss_domain)
         posterior_sampler = daps_cfg["posterior_sampler"]
-        # daps_cfg.annealing_scheduler_config.num_steps = 300 if posterior_sampler == "hmc" else 250
         speech_cfg.diffusion.inference.sampling_params.T = daps_cfg.diffusion_scheduler_config.num_steps
         speech_cfg.diffusion.inference.sampling_params.sde_hp.sigma_min = daps_cfg.diffusion_scheduler_config.sigma_min
         speech_cfg.diffusion.inference.sampling_params.Schurn = 0
@@ -196,9 +183,6 @@ def evaluate(args, speech_cfg: DictConfig) -> Tuple[dict, dict]:
         # if write_header:
         writer1.writeheader()
         writer2.writeheader()
-        avg_metrics = {"sisdr_est": np.zeros(2), "pesq_est": np.zeros(2), "estoi_est": np.zeros(2), 
-                       "sisdr_mix": np.zeros(2), "pesq_mix": np.zeros(2), "estoi_mix": np.zeros(2), 
-                       }
         for i, (info) in tqdm(enumerate(mixtures_info)):
 
             outdir_mix = os.path.join(outdir, "separated_files", f"mix_{i+1}")
@@ -253,11 +237,6 @@ def evaluate(args, speech_cfg: DictConfig) -> Tuple[dict, dict]:
 
             sisdr_est = scale_invariant_signal_distortion_ratio(est, clean).numpy()
             sisdr_mix = scale_invariant_signal_distortion_ratio(mixture.repeat(num_speakers, 1), clean).numpy()
-
-            # dnsmos1 = compute_dnnmos(est[0].numpy(), 16000)
-            # dnsmos2 = compute_dnnmos(est[1].numpy(), 16000)
-            # dnsmos = [dnsmos1, dnsmos2]
-            # dnsmos_mix = compute_dnnmos(mixture[0].numpy(), 16000)
             
             # torchaudio.save(os.path.join(outdir_mix, f"mix.wav"), mixture, 16000)
             for j in range(num_speakers):                
@@ -278,31 +257,11 @@ def evaluate(args, speech_cfg: DictConfig) -> Tuple[dict, dict]:
                     "sisdr_est": f"{sisdr_est[j]: .2f}",
                     "pesq_est": f"{pesq_est[j]: .2f}",
                     "estoi_est": f"{estoi_est[j]: .2f}",
-                    # "sig_mos_est": f"{dnsmos[j]['sig_mos']: .2f}",
-                    # "bak_mos_est": f"{dnsmos[j]['bak_mos']: .2f}",
-                    # "ovr_mos_est": f"{dnsmos[j]['ovr_mos']: .2f}",
                     "sisdr_mix": f"{sisdr_mix[j]: .2f}",
                     "pesq_mix": f"{pesq_mix[j]: .2f}",
                     "estoi_mix": f"{estoi_mix[j]: .2f}",
-                    # "sig_mos_mix": f"{dnsmos_mix['sig_mos']: .2f}",
-                    # "bak_mos_mix": f"{dnsmos_mix['bak_mos']: .2f}",
-                    # "ovr_mos_mix": f"{dnsmos_mix['ovr_mos']: .2f}",
                 })
                 f.flush()
-
-            # avg_metrics["sisdr_est"] += np.array(sisdr_est)
-            # avg_metrics["pesq_est"] += np.array(pesq_est)
-            # avg_metrics["estoi_est"] += np.array(estoi_est)
-            # avg_metrics["sisdr_mix"] += np.array(sisdr_mix)
-            # avg_metrics["pesq_mix"] += np.array(pesq_mix)
-            # avg_metrics["estoi_mix"] += np.array(estoi_mix)
-
-        # for k in avg_metrics.keys():
-        #     avg_metrics[k] /= len(mixtures_info)
-        # with open(os.path.join(outdir, "avg_metrics.txt"), 'w') as f:
-        #     for k in avg_metrics.keys():
-        #         line = k + f': {avg_metrics[k]:.2f}\n'
-        #         f.write(line)
 
 
 def load_cfg(args, model_type="speech", metric=None):
